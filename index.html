@@ -1,0 +1,230 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dragon Dash</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#10152b;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+ user-select:none;overflow:hidden
+}
+h1{color:#ffd54a;margin:15px 0}
+#game{
+ width:95%;max-width:600px;height:380px;
+ background:linear-gradient(#182d55,#426c85);
+ border:3px solid #ffd54a;border-radius:15px;
+ display:block;margin:10px auto;
+ touch-action:manipulation
+}
+.info{display:flex;justify-content:space-around;font-size:17px}
+button{
+ border:0;border-radius:12px;padding:13px 20px;
+ margin:7px;background:#ffb52e;color:#171717;
+ font-size:17px;font-weight:bold
+}
+#jump{background:#35d07f}
+#message{font-size:18px;color:#ffe58a;min-height:25px}
+</style>
+</head>
+<body>
+<h1>🐉 DRAGON DASH</h1>
+
+<div class="info">
+ <span>⭐ Score: <b id="score">0</b></span>
+ <span>🏆 Best: <b id="best">0</b></span>
+ <span>❤️ Lives: <b id="lives">3</b></span>
+</div>
+
+<canvas id="game" width="600" height="380"></canvas>
+
+<div id="message">Tap START and jump over obstacles!</div>
+
+<button id="start">START / RESTART</button>
+<button id="jump">JUMP 🐉</button>
+<button id="pause">PAUSE</button>
+<button id="sound">🔊 SOUND ON</button>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let score=0,lives=3,best=0;
+let running=false,paused=false;
+let player={x:75,y:280,w:48,h:48,vy:0};
+let obstacles=[];
+let frame=0,speed=5;
+let audio=null,music=true;
+
+try{
+ best=Number(localStorage.getItem("dragonBest"))||0;
+}catch(e){}
+document.getElementById("best").textContent=best;
+
+function beep(freq,duration){
+ if(!music)return;
+ try{
+  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==="suspended")audio.resume();
+  let osc=audio.createOscillator();
+  let gain=audio.createGain();
+  osc.frequency.value=freq;
+  gain.gain.value=0.06;
+  osc.connect(gain);
+  gain.connect(audio.destination);
+  osc.start();
+  gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+duration);
+  osc.stop(audio.currentTime+duration);
+ }catch(e){}
+}
+
+function jump(){
+ if(!running||paused)return;
+ if(player.y>=280){
+  player.vy=-14;
+  beep(500,0.15);
+ }
+}
+
+function startGame(){
+ score=0;lives=3;speed=5;
+ obstacles=[];
+ player.y=280;player.vy=0;
+ frame=0;running=true;paused=false;
+ document.getElementById("message").textContent="Avoid the obstacles!";
+ updateInfo();
+ beep(600,0.2);
+}
+
+function updateInfo(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("lives").textContent=lives;
+ document.getElementById("best").textContent=best;
+}
+
+function drawBackground(){
+ let sky=ctx.createLinearGradient(0,0,0,380);
+ sky.addColorStop(0,"#142b50");
+ sky.addColorStop(1,"#6396a5");
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,600,380);
+
+ ctx.fillStyle="#fff1a6";
+ ctx.beginPath();
+ ctx.arc(490,65,30,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="#28445a";
+ for(let i=0;i<5;i++){
+  let x=i*150-(frame*0.5%150);
+  ctx.beginPath();
+  ctx.moveTo(x,300);
+  ctx.lineTo(x+75,170);
+  ctx.lineTo(x+150,300);
+  ctx.fill();
+ }
+ ctx.fillStyle="#253b24";
+ ctx.fillRect(0,328,600,52);
+ ctx.fillStyle="#a5c75b";
+ ctx.fillRect(0,328,600,5);
+}
+
+function drawPlayer(){
+ ctx.font="43px Arial";
+ ctx.fillText("🐉",player.x,player.y+43);
+}
+
+function drawObstacle(o){
+ ctx.font="38px Arial";
+ ctx.fillText("🔥",o.x,o.y+35);
+}
+
+function draw(){
+ drawBackground();
+ drawPlayer();
+ obstacles.forEach(drawObstacle);
+}
+
+function endGame(){
+ running=false;
+ document.getElementById("message").textContent=
+ "GAME OVER! Your score: "+score;
+ beep(150,0.5);
+}
+
+function update(){
+ if(!running||paused)return;
+
+ frame++;
+ player.vy+=0.7;
+ player.y+=player.vy;
+ if(player.y>280){
+  player.y=280;
+  player.vy=0;
+ }
+
+ if(frame%85===0){
+  obstacles.push({x:610,y:292,w:35,h:35});
+ }
+
+ obstacles.forEach(o=>o.x-=speed);
+ obstacles=obstacles.filter(o=>o.x>-50);
+
+ obstacles.forEach(o=>{
+  if(!o.hit &&
+   player.x+40>o.x+5 &&
+   player.x+8<o.x+30 &&
+   player.y+40>o.y+3){
+    o.hit=true;
+    lives--;
+    beep(120,0.25);
+    updateInfo();
+    if(lives<=0)endGame();
+  }
+ });
+
+ if(frame%15===0){
+  score++;
+  if(score>best){
+   best=score;
+   try{localStorage.setItem("dragonBest",best)}catch(e){}
+  }
+  updateInfo();
+ }
+ speed=5+Math.min(score/100,5);
+}
+
+function loop(){
+ update();
+ draw();
+ requestAnimationFrame(loop);
+}
+
+document.getElementById("start").onclick=startGame;
+document.getElementById("jump").onclick=jump;
+canvas.addEventListener("pointerdown",jump);
+
+document.getElementById("pause").onclick=()=>{
+ if(!running)return;
+ paused=!paused;
+ document.getElementById("pause").textContent=
+ paused?"RESUME":"PAUSE";
+ document.getElementById("message").textContent=
+ paused?"GAME PAUSED":"Keep playing!";
+};
+
+document.getElementById("sound").onclick=()=>{
+ music=!music;
+ document.getElementById("sound").textContent=
+ music?"🔊 SOUND ON":"🔇 SOUND OFF";
+ if(music)beep(500,0.2);
+};
+
+draw();
+loop();
+</script>
+</body>
+</html>
